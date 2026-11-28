@@ -37,6 +37,14 @@
   "shoot_back": true,
   "crash_repair_s": 4.0,
   "npc_crash_repair_s": 7.0,
+  "tracks": {
+    "count": 3,
+    "lane_spacing_m": 3.5,
+    "point_spacing_m": 6.0,
+    "clearance_m": 1.5,
+    "max_offset_m": 12.0,
+    "body_radius_m": 1.6
+  },
   "collect": "[E] Collect your winnings (%d cr)",
   "collected": "Dorrin counts out %d cr. \"Not bad.\"",
   "quests": {

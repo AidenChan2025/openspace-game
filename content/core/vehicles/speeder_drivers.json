@@ -20,6 +20,7 @@
       "look_min": 8.0,
       "look_ahead_s": 0.6,
       "avoid_margin": 3.0,
+      "track_tolerance_m": 10.0,
       "hold_range": 30.0,
       "lead_s": 1.0,
       "fire_cone_deg": 7.0,

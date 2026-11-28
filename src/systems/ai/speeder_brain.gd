@@ -36,6 +36,7 @@ var points: Array = []
 var loop := true
 var index := 0
 var laps := 0
+var track_following := false
 ## PURSUE / FLEE: the target, set by the owner each frame.
 var target_pos := Vector3.INF
 var target_vel := Vector3.ZERO
@@ -117,6 +118,12 @@ func follow(route: Array, as_loop: bool = true) -> void:
 	laps = 0
 	done = points.is_empty()
 	mode = Mode.FOLLOW
+	track_following = false
+
+
+func follow_track(route: Array, as_loop: bool = true) -> void:
+	follow(route, as_loop)
+	track_following = true
 
 
 func pursue() -> void:
@@ -169,6 +176,19 @@ func update(dt: float) -> Dictionary:
 func _follow() -> void:
 	if done or points.is_empty():
 		return
+	if track_following:
+		# A hit or shove can leave us behind the old target; resume at the
+		# nearest point ahead instead of steering back through passed points.
+		var best := index
+		var best_d := INF
+		for j in points.size():
+			var d := _flat(points[j] - model.position).length()
+			if d < best_d:
+				best_d = d
+				best = j
+		index = best
+		if best_d > s("track_tolerance_m", 10.0):
+			track_following = false
 	var goal: Vector3 = points[index]
 	var reach := s("point_reach", 12.0)
 	if _flat(goal - model.position).length() <= reach:
@@ -189,7 +209,8 @@ func _follow() -> void:
 	if after != goal and dist < maxf(model.speed, 0.0) * s("brake_time", 1.2) + reach:
 		var turn := _flat(goal - model.position).angle_to(_flat(after - goal))
 		want *= clampf(1.0 - turn / PI * s("corner_slow", 0.8), s("min_corner", 0.35), 1.0)
-	_drive_to(goal + _side() * _wander, want, dist > s("boost_dist", 50.0))
+	var drift := 0.0 if track_following else _wander
+	_drive_to(goal + _side() * drift, want, dist > s("boost_dist", 50.0))
 
 
 func _pursue() -> void:
@@ -276,8 +297,10 @@ func _avoid() -> void:
 		var r := float(a.get("radius", 2.0)) + margin
 		if along > 0.0 and along < look + r and absf(side) < r:
 			# Away from it: if it is right of the nose, steer left.
-			var push := (1.0 - absf(side) / r) * 1.6
+			var push := (1.0 - absf(side) / r) * (0.45 if track_following else 1.6)
 			command.steer = clampf(float(command.steer) + (-push if side >= 0.0 else push), -1.0, 1.0)
+	if track_following:
+		return
 	var g := model.ground
 	if g == null:
 		return

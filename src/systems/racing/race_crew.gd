@@ -1279,14 +1279,18 @@ func go() -> void:
 		_last[YOU] = _player_speeder.model.position
 		_player_speeder.gear.refill()           # issue #616: a full load of race gear at the start
 		_crash_repair(true)
-	var route := course.race_route()           # straight at the gates, the way the checkpoints run
+	var routes := course.race_tracks()
 	for rc in racers:
 		if bool(rc.out) or rc.brain == null:
 			continue
 		rc.brain.pace = 1.0                       # race pace now
 		rc.brain.may_boost = true
 		rc.speeder.crash_repair_s = rule("npc_crash_repair_s", 7.0)
-		rc.brain.follow(route, true)
+		var lane := _rng.randi_range(0, maxi(0, routes.size() - 1))
+		if not routes.is_empty():
+			rc.brain.follow_track(routes[lane], true)
+		else:
+			rc.brain.follow(course.race_route(), true)
 		_last[rc.key] = rc.speeder.model.position
 
 

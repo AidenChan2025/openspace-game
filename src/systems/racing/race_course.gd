@@ -55,6 +55,7 @@ var course: Dictionary = {}
 var id := ""
 var gates: Array = []                 ## RaceLaps gates: { id, pos, fwd, right, up, half }
 var line: Array = []                  ## the racing line, world points on the ground
+var tracks: Array = []                ## three cached, rock-free world-point tracks
 var center := Vector3.ZERO
 var radius := 0.0
 var built := false                    ## gates and markers drawn
@@ -425,6 +426,60 @@ func _place() -> void:
 		gates.append({ "id": str(g.get("id", "")), "pos": pos, "fwd": fwd, "right": right, "up": up, "half": half })
 	_add_masts()
 	_add_ramps()
+	_build_tracks()
+
+
+## Lay out the reusable racing lanes once, after the course's own obstacles exist.
+## A failed lateral sample is moved along the local tangent until it is clear;
+## this keeps the hot per-frame driver loop free of ground scans.
+func _build_tracks() -> void:
+	tracks.clear()
+	var cfg: Dictionary = rules().get("tracks", {})
+	var spacing := float(course.get("tracks", {}).get("lane_spacing_m", cfg.get("lane_spacing_m", 3.5)))
+	var step := float(course.get("tracks", {}).get("point_spacing_m", cfg.get("point_spacing_m", 6.0)))
+	var clearance := float(course.get("tracks", {}).get("clearance_m", cfg.get("clearance_m", 1.5)))
+	var body := float(course.get("tracks", {}).get("body_radius_m", cfg.get("body_radius_m", 1.6)))
+	var max_offset := float(course.get("tracks", {}).get("max_offset_m", cfg.get("max_offset_m", 12.0)))
+	var samples: Array = []
+	for i in line.size():
+		var a: Vector3 = line[i]
+		var b: Vector3 = line[(i + 1) % line.size()]
+		var n := maxi(1, int(ceil(a.distance_to(b) / maxf(step, 1.0))))
+		for k in n:
+			samples.append(a.lerp(b, float(k) / float(n)))
+	if samples.is_empty():
+		return
+	var lane_count := maxi(1, int(course.get("tracks", {}).get("count", cfg.get("count", 3))))
+	for lane in lane_count:
+		var path: Array = []
+		var wanted := (float(lane) - float(lane_count - 1) * 0.5) * spacing
+		for i in samples.size():
+			var p: Vector3 = samples[i]
+			var up := _up(p)
+			var tangent := _flat(samples[(i + 1) % samples.size()] - samples[(i - 1 + samples.size()) % samples.size()], up).normalized()
+			var right := tangent.cross(up).normalized()
+			var chosen := p
+			var found := false
+			for radius_step in range(0, int(floor(max_offset / 2.0)) + 1):
+				for sign in [1.0, -1.0]:
+					var off := wanted if radius_step == 0 else wanted + sign * float(radius_step) * 2.0
+					if absf(off) > max_offset:
+						continue
+					var q := to_world_near(p + right * off)
+					if ground == null or ground.hit(q, body + clearance) == "":
+						chosen = q
+						found = true
+						break
+				if found:
+					break
+			path.append(chosen)
+		tracks.append(path)
+
+
+static func rules() -> Dictionary:
+	var f := FileAccess.open("res://content/core/racing/rules.json", FileAccess.READ)
+	var d = JSON.parse_string(f.get_as_text()) if f != null else null
+	return d if d is Dictionary else {}
 
 
 ## Each of the course's ramps: Skrugs's ramp location's sloped box, in a frame on
@@ -539,6 +594,12 @@ func race_route() -> Array:
 		out.append(gates[i].pos)
 	out.append(g0.pos)
 	return out
+
+
+## The cached lane selected by a racer for this race. The returned array is a
+## fresh container, but its points are computed only during course setup.
+func race_tracks() -> Array:
+	return tracks.duplicate()
 
 
 ## A fresh lap counter for a race on this course.
